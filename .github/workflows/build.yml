@@ -1,0 +1,810 @@
+name: Build APK
+on:
+  workflow_dispatch:
+  push:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+      - name: Create project files
+        run: |
+          mkdir -p "$(dirname "app/build.gradle.kts")"
+          cat > app/build.gradle.kts <<'ZAPEOF'
+          plugins {
+              id("com.android.application")
+              id("org.jetbrains.kotlin.android")
+          }
+          android {
+              namespace = "com.zaptap.ola"
+              compileSdk = 34
+              defaultConfig {
+                  applicationId = "com.zaptap.ola"
+                  minSdk = 26
+                  targetSdk = 34
+                  versionCode = 1
+                  versionName = "1.0"
+              }
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+              kotlinOptions { jvmTarget = "17" }
+          }
+          ZAPEOF
+          mkdir -p "$(dirname "app/src/main/AndroidManifest.xml")"
+          cat > app/src/main/AndroidManifest.xml <<'ZAPEOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.INTERNET" />
+              <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+              <application
+                  android:label="ZapTap"
+                  android:icon="@mipmap/ic_launcher"
+                  android:allowBackup="false"
+                  android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true"
+                      android:windowSoftInputMode="adjustResize">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+                  <service
+                      android:name=".AutoAcceptService"
+                      android:exported="false"
+                      android:label="ZapTap"
+                      android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+                      <intent-filter>
+                          <action android:name="android.accessibilityservice.AccessibilityService" />
+                      </intent-filter>
+                      <meta-data
+                          android:name="android.accessibilityservice"
+                          android:resource="@xml/accessibility_config" />
+                  </service>
+              </application>
+          </manifest>
+          ZAPEOF
+          mkdir -p "$(dirname "app/src/main/assets/index.html")"
+          cat > app/src/main/assets/index.html <<'ZAPEOF'
+          <!DOCTYPE html>
+          <html lang="en" data-theme="dark">
+          <head>
+          <meta charset="utf-8">
+          <title>ZapTap for Ola Drivers</title>
+          <meta name="claude:search" content="ZapTap is a mobile app design for Ola cab drivers that auto-accepts ride requests matching typed rules: minimum and maximum fare, minimum and maximum pickup distance, go-to and no-go areas. The look is a taxi-meter dashboard: a glowing power orb, an amber digital fare meter, route cards and a ride history timeline, in night blue with amber. Includes a working demo that simulates Ola rides. Not affiliated with Ola.">
+          <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+          <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800&family=Sora:wght@400;600;800&display=swap" rel="stylesheet">
+          <style>
+          :root{--bg:#EEF1F8;--s1:#fff;--s2:#E4E8F4;--tx:#0B1020;--mu:#5B6585;--ln:#D5DBEC;--amb:#D98200;--ok:#0E9F6E;--bad:#E0364F;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+          @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#080C1A;--s1:#121933;--s2:#1B2447;--tx:#EEF1FF;--mu:#8D97C2;--ln:#232C55;--amb:#FFB020;--ok:#35E0A1;--bad:#FF5C7A;color-scheme:dark}}
+          :root[data-theme="dark"]{--bg:#080C1A;--s1:#121933;--s2:#1B2447;--tx:#EEF1FF;--mu:#8D97C2;--ln:#232C55;--amb:#FFB020;--ok:#35E0A1;--bad:#FF5C7A;color-scheme:dark}
+          html{scroll-padding-top:env(safe-area-inset-top,0px)}
+          *{box-sizing:border-box}
+          body{margin:0;background:var(--bg);color:var(--tx);font:400 15px/1.45 Sora,system-ui,-apple-system,"Segoe UI",sans-serif;padding-bottom:112px;-webkit-tap-highlight-color:transparent}
+          .wrap{max-width:480px;margin:0 auto;padding:0 16px}
+          button,input{font-family:inherit}
+          .dg{font-family:Orbitron,"Courier New",monospace;font-weight:800}
+          header{display:flex;align-items:center;gap:12px;padding:18px 0 4px}
+          header svg{width:50px;height:50px;flex:none}
+          header h1{margin:0;font-size:22px;font-weight:800;letter-spacing:-.5px;line-height:1.1}
+          header p{margin:0;color:var(--mu);font-size:12px}
+          .live{margin-left:auto;display:flex;align-items:center;gap:7px;background:var(--s1);border:1px solid var(--ln);padding:7px 12px;border-radius:99px;font-size:12px;font-weight:600}
+          .live i{width:8px;height:8px;border-radius:50%;background:var(--mu)}
+          .live.on i{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+          .view{display:none}.view.show{display:block}
+          h2{font-size:28px;font-weight:800;letter-spacing:-1px;margin:16px 0 2px}
+          .sub{color:var(--mu);margin:0 0 12px;font-size:14px}
+          .orbw{display:flex;flex-direction:column;align-items:center;padding:26px 0 6px}
+          .orb{position:relative;width:176px;height:176px;border-radius:50%;border:0;cursor:pointer;background:var(--s1);color:var(--mu);display:grid;place-items:center;box-shadow:inset 0 0 0 2px var(--ln),0 14px 34px rgba(8,12,40,.18);transition:color .3s,box-shadow .3s}
+          .orb svg{width:70px;height:70px}
+          .orb.on{background:radial-gradient(circle at 35% 28%,#FFE08A,#FFB020 58%,#F08A00);color:#0B1020;box-shadow:0 16px 54px rgba(255,176,32,.5)}
+          .orb::before,.orb::after{content:"";position:absolute;inset:0;border-radius:50%;border:2px solid #FFB020;opacity:0;pointer-events:none}
+          .orb.on::before{animation:rip 2.8s ease-out infinite}
+          .orb.on::after{animation:rip 2.8s ease-out 1.4s infinite}
+          @keyframes rip{from{transform:scale(1);opacity:.6}to{transform:scale(1.65);opacity:0}}
+          .ol{text-align:center;margin-top:16px}
+          .ol b{display:block;font-size:20px;letter-spacing:-.5px}
+          .ol span{font-size:13px;color:var(--mu)}
+          .meter{background:#070B16;border:1px solid #1E2748;border-radius:28px;padding:18px;margin:18px 0 12px;color:#FFB020;box-shadow:inset 0 2px 24px rgba(0,0,0,.7)}
+          .mh{display:flex;justify-content:space-between;font-size:12px;color:#8D97C2}
+          .lcd{position:relative;text-align:right;font-size:46px;line-height:1.25;margin:6px 0 14px}
+          .lcd .g{position:absolute;right:0;opacity:.09}
+          .mg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+          .mc{background:#0E1530;border-radius:16px;padding:10px 12px}
+          .mc b{display:block;font-size:19px}
+          .mc span{font-size:11px;color:#8D97C2}
+          .card{background:var(--s1);border:1px solid var(--ln);border-radius:28px;padding:18px;margin:12px 0}
+          .ch{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+          .ch b{font-size:16px}
+          .ic{width:40px;height:40px;border-radius:13px;display:grid;place-items:center;flex:none;background:color-mix(in srgb,var(--amb) 18%,transparent);color:var(--amb)}
+          .ic svg{width:21px;height:21px}
+          .rr{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--ln)}
+          .rr:first-of-type{border-top:0}
+          .rr .ic{width:34px;height:34px;border-radius:11px}
+          .rr span{color:var(--mu);font-size:13px;flex:1}
+          .rr b{font-size:14px}
+          .btn{width:100%;padding:16px;border:0;border-radius:20px;background:var(--amb);color:#0B1020;font:800 15px Sora,system-ui,sans-serif;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px}
+          .btn svg{width:18px;height:18px}
+          .btn:active{transform:scale(.98)}
+          .btn.ghost{background:var(--s2);color:var(--tx)}
+          .btn.sm{padding:12px;margin-top:8px;font-size:14px}
+          .offer{background:var(--s1);border:2px solid var(--ln);border-radius:28px;padding:18px;margin:12px 0;animation:pop .3s ease-out}
+          @keyframes pop{from{transform:translateY(12px);opacity:0}to{transform:none;opacity:1}}
+          .offer.ok{border-color:var(--ok)}.offer.no{border-color:var(--bad)}
+          .oh{display:flex;justify-content:space-between;align-items:center;gap:8px}
+          .fare{font-size:30px}
+          .stamp{display:inline-flex;align-items:center;gap:6px;padding:6px 12px 6px 8px;border-radius:99px;font-size:12px;font-weight:800;white-space:nowrap}
+          .stamp svg{width:16px;height:16px}
+          .stamp.ok{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}
+          .stamp.no{background:color-mix(in srgb,var(--bad) 18%,transparent);color:var(--bad)}
+          .m{color:var(--mu);font-size:13px}
+          .rt{display:grid;grid-template-columns:12px 1fr;gap:14px 12px;position:relative;margin:14px 0 12px}
+          .rt::before{content:"";position:absolute;left:5px;top:12px;bottom:36px;border-left:2px dashed var(--ln)}
+          .rt i{width:12px;height:12px;border-radius:50%;border:3px solid var(--amb);margin-top:4px}
+          .rt i.e{border-radius:3px;background:var(--amb)}
+          .rt b{display:block;font-size:15px;line-height:1.2}
+          .rt small{color:var(--mu);font-size:12px}
+          .why{background:var(--s2);border-radius:14px;padding:10px 12px;font-size:13px}
+          .note{font-size:12px;color:var(--mu);margin:14px 4px}
+          .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+          .fld span{display:block;font-size:12px;color:var(--mu);margin-bottom:6px}
+          .fld div{display:flex;align-items:center;gap:6px;background:var(--bg);border:2px solid var(--ln);border-radius:18px;padding:0 14px}
+          .fld div:focus-within{border-color:var(--amb)}
+          .fld i{font-style:normal;color:var(--mu);font-weight:600}
+          .fld input{width:100%;min-width:0;border:0;background:none;color:var(--tx);font:800 22px Orbitron,"Courier New",monospace;padding:13px 0;outline:0}
+          .bar{height:10px;border-radius:9px;background:var(--s2);position:relative;margin:16px 0 6px;overflow:hidden}
+          .bar u{position:absolute;top:0;bottom:0;border-radius:9px;background:var(--amb);transition:left .2s,width .2s}
+          .ends{display:flex;justify-content:space-between;font-size:11px;color:var(--mu)}
+          .err{color:var(--bad);font-size:13px;min-height:22px;margin:6px 2px}
+          .seg{display:flex;background:var(--s2);border-radius:20px;padding:4px;margin:6px 0 12px}
+          .seg button{flex:1;border:0;background:none;padding:12px 4px;border-radius:16px;color:var(--mu);font:600 13px Sora,system-ui,sans-serif;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:7px}
+          .seg button i{width:9px;height:9px;border-radius:50%}
+          .seg button.sel{background:var(--s1);color:var(--tx);box-shadow:0 2px 8px rgba(0,0,0,.15)}
+          .map{min-height:130px;border-radius:20px;padding:12px;margin:12px 0;background-color:var(--bg);background-image:linear-gradient(var(--ln) 1px,transparent 1px),linear-gradient(90deg,var(--ln) 1px,transparent 1px);background-size:26px 26px;display:flex;flex-wrap:wrap;align-content:flex-start;gap:8px}
+          .chip{border:0;border-radius:14px;padding:9px 12px 9px 10px;font:600 13px Sora,system-ui,sans-serif;cursor:pointer;color:var(--tx);display:inline-flex;align-items:center;gap:6px;background:var(--s1);border:1.5px solid}
+          .chip svg{width:15px;height:15px}
+          .chip.go{border-color:var(--ok)}.chip.go svg{color:var(--ok)}
+          .chip.nogo{border-color:var(--bad)}.chip.nogo svg{color:var(--bad)}
+          .add{display:flex;gap:8px}
+          .add input{flex:1;min-width:0;padding:14px;border-radius:18px;border:2px solid var(--ln);background:var(--bg);color:var(--tx);font:400 15px Sora,system-ui,sans-serif;outline:0}
+          .add input:focus{border-color:var(--amb)}
+          .add button{padding:0 22px;border:0;border-radius:18px;background:var(--amb);color:#0B1020;font:800 14px Sora,system-ui,sans-serif;cursor:pointer}
+          .ratio{display:flex;height:8px;border-radius:8px;overflow:hidden;background:var(--s2);margin:10px 0 0}
+          .ratio i{display:block;height:100%}
+          .hist{background:var(--s1);border:1px solid var(--ln);border-radius:22px;padding:14px 16px 14px 20px;margin:8px 0}
+          .hist.ok{box-shadow:inset 5px 0 0 var(--ok)}.hist.no{box-shadow:inset 5px 0 0 var(--bad)}
+          .hist .oh .fare{font-size:20px}
+          .hist .rt{margin:10px 0 8px;gap:10px 12px}
+          .hist .rt::before{bottom:30px}
+          .empty{text-align:center;padding:34px 12px;color:var(--mu);border:2px dashed var(--ln);border-radius:22px}
+          .dock{position:fixed;left:0;right:0;bottom:0;padding:0 16px calc(12px + env(safe-area-inset-bottom,0px));z-index:5;pointer-events:none}
+          nav{max-width:420px;margin:0 auto;background:var(--s1);border:1px solid var(--ln);border-radius:32px;display:flex;padding:6px;pointer-events:auto;box-shadow:0 12px 34px rgba(8,12,40,.28)}
+          nav button{flex:1;border:0;background:none;color:var(--mu);font:600 11px Sora,system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;gap:3px;padding:9px 0;border-radius:26px;cursor:pointer}
+          nav button svg{width:22px;height:22px}
+          nav button.show{background:var(--amb);color:#0B1020}
+          .toast{position:fixed;left:50%;bottom:calc(104px + env(safe-area-inset-bottom,0px));transform:translate(-50%,20px);background:var(--tx);color:var(--bg);padding:12px 22px;border-radius:99px;font-weight:600;font-size:14px;opacity:0;transition:.25s;pointer-events:none;z-index:9}
+          .toast.show{opacity:1;transform:translate(-50%,0)}
+          @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+          </style>
+          </head>
+          <body>
+          <div class="wrap">
+          <header>
+          <svg viewBox="0 0 64 64" aria-label="ZapTap logo"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2A3366"/><stop offset="1" stop-color="#0B1020"/></linearGradient></defs><rect width="64" height="64" rx="20" fill="url(#lg)"/><circle cx="32" cy="32" r="23" fill="none" stroke="#FFB020" stroke-width="3" stroke-dasharray="1.5 4.2" stroke-linecap="round"/><path d="M35.5 13 21 34.5h10.5L28 51l16-23H33.5z" fill="#FFB020"/></svg>
+          <div><h1>ZapTap</h1><p>for Ola drivers</p></div>
+          <span class="live" id="live"><i></i><span id="livet">Offline</span></span>
+          </header>
+
+          <section class="view show" id="v-home">
+          <div class="orbw">
+          <button class="orb" id="orb" aria-label="Turn auto-accept on or off" aria-pressed="false" onclick="toggle()"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M13.5 2 5 13.5h6L9.5 22 19 9.5h-6.2z"/></svg></button>
+          <div class="ol"><b id="olb">Offline</b><span id="ols">Tap the bolt to go online</span></div>
+          </div>
+          <div class="card" id="svc" style="display:none"><div class="ch"><div class="ic dg">!</div><b>One step left</b></div><p class="m" style="margin:0 0 12px">Turn on ZapTap in Accessibility settings so it can tap Accept inside the Ola Driver app.</p><button class="btn sm" style="margin:0" onclick="Android.openAccessibility()">Open Accessibility settings</button></div><div class="card" id="mon" style="display:none"><div class="m" id="montxt"></div></div><div class="meter">
+          <div class="mh"><span>Fare taken today</span><span>Ola Driver</span></div>
+          <div class="lcd dg"><span class="g">₹88888</span><span id="s-earn">₹0</span></div>
+          <div class="mg"><div class="mc"><b class="dg" id="s-acc">0</b><span>Accepted</span></div><div class="mc"><b class="dg" id="s-skip">0</b><span>Skipped</span></div><div class="mc"><b class="dg" id="s-ms">--</b><span>Avg tap (ms)</span></div></div>
+          </div>
+          <div id="last"></div>
+          <div class="card"><div class="ch"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></div><b>Your rules</b></div>
+          <div id="rules"></div><button class="btn ghost sm" onclick="go('filters')">Edit rules</button></div>
+          <button class="btn" id="tbtn" onclick="simulate()"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>Test with a sample Ola ride</button>
+          <button class="btn ghost sm" id="dbg" style="display:none" onclick="Android.copyScreen();toast('Screen text copied')">Copy last Ola screen text</button><p class="note" id="note">Design preview with a working demo. Tapping inside the Ola Driver app needs the Android build (Accessibility Service). Not affiliated with Ola.</p>
+          </section>
+
+          <section class="view" id="v-filters">
+          <h2>Your rules</h2>
+          <p class="sub">Type the numbers. Rides outside them are skipped.</p>
+          <div class="card"><div class="ch"><div class="ic"><b class="dg">₹</b></div><b>Fare</b></div><div class="two">
+          <label class="fld"><span>Minimum</span><div><i>₹</i><input id="f-minFare" inputmode="numeric" placeholder="80"></div></label>
+          <label class="fld"><span>Maximum</span><div><i>₹</i><input id="f-maxFare" inputmode="numeric" placeholder="1500"></div></label></div>
+          <div class="bar"><u id="b-fare"></u></div><div class="ends"><span>₹0</span><span>₹3,000</span></div></div>
+          <div class="card"><div class="ch"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></div><b>Pickup distance</b></div><div class="two">
+          <label class="fld"><span>Minimum</span><div><input id="f-minPick" inputmode="decimal" placeholder="0"><i>km</i></div></label>
+          <label class="fld"><span>Maximum</span><div><input id="f-maxPick" inputmode="decimal" placeholder="3"><i>km</i></div></label></div>
+          <div class="bar"><u id="b-pick"></u></div><div class="ends"><span>0 km</span><span>15 km</span></div></div>
+          <div class="err" id="err"></div>
+          <button class="btn" onclick="saveRules()">Save rules</button>
+          </section>
+
+          <section class="view" id="v-zones">
+          <h2>Areas</h2>
+          <p class="sub">Choose where you want rides, and where you don’t.</p>
+          <div class="seg" id="zseg"></div>
+          <div class="card"><p class="m" id="zdesc" style="margin:0"></p><div class="map" id="zchips"></div>
+          <div class="add"><input id="zin" placeholder="Type an area, e.g. Adyar" maxlength="40"><button onclick="addZone()">Add</button></div></div>
+          </section>
+
+          <section class="view" id="v-history">
+          <h2>Ride history</h2>
+          <div class="card" id="hsum"></div>
+          <div class="seg" id="hf"></div>
+          <div id="hlist"></div>
+          <button class="btn ghost" id="clr" style="margin-top:8px" onclick="clearHist()">Clear history</button>
+          </section>
+          </div>
+
+          <div class="dock"><nav id="nav">
+          <button class="show" data-v="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 11 12 3l9 8v10h-6v-6H9v6H3z"/></svg>Home</button>
+          <button data-v="filters"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>Rules</button>
+          <button data-v="zones"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 21s7-6.2 7-11a7 7 0 0 0-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>Areas</button>
+          <button data-v="history"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>History</button>
+          </nav></div>
+          <div class="toast" id="toast"></div>
+
+          <script>
+          var KEY='zaptap-ola-v3';
+          var D={on:false,minFare:80,maxFare:1500,minPick:0,maxPick:3,go:[],no:['Airport Road'],history:[]};
+          var AREAS=['T. Nagar','Adyar','Velachery','Anna Nagar','Guindy','Tambaram','Airport Road','Koyambedu','Mylapore','OMR'];
+          var IC={ok:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',no:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>',pin:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M12 21s7-6.2 7-11a7 7 0 0 0-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>'};
+          var S=load(),last=null,hf='all',zt='go',confirmClear=false;
+          function load(){var d=JSON.parse(JSON.stringify(D));try{if(window.Android){var r2=Android.loadRules();if(r2)Object.assign(d,JSON.parse(r2));d.history=JSON.parse(Android.getHistory()||'[]');}else{var r=localStorage.getItem(KEY);if(r)Object.assign(d,JSON.parse(r));}}catch(e){}return d;}
+          function save(){try{if(window.Android){Android.saveRules(JSON.stringify({on:S.on,minFare:S.minFare,maxFare:S.maxFare,minPick:S.minPick,maxPick:S.maxPick,go:S.go,no:S.no}));}else{localStorage.setItem(KEY,JSON.stringify(S));}}catch(e){}}
+          function $(i){return document.getElementById(i);}
+          function esc(t){var d=document.createElement('div');d.textContent=t;return d.innerHTML;}
+          function inr(n){return '₹'+Math.round(n).toLocaleString('en-IN');}
+          function km(n){return (Math.round(n*10)/10)+' km';}
+          function toast(m){var t=$('toast');t.textContent=m;t.classList.add('show');setTimeout(function(){t.classList.remove('show');},1800);}
+
+          function go(v){
+           document.querySelectorAll('#nav button').forEach(function(x){x.classList.toggle('show',x.dataset.v===v);});
+           document.querySelectorAll('.view').forEach(function(x){x.classList.toggle('show',x.id==='v-'+v);});
+           if(v==='filters')fill();window.scrollTo(0,0);}
+          document.querySelectorAll('#nav button').forEach(function(b){b.onclick=function(){go(b.dataset.v);};});
+          function toggle(){S.on=!S.on;save();render();}
+
+          function decide(o){
+           if(o.fare<S.minFare)return 'Fare '+inr(o.fare)+' is below your minimum '+inr(S.minFare);
+           if(o.fare>S.maxFare)return 'Fare '+inr(o.fare)+' is above your maximum '+inr(S.maxFare);
+           if(o.pick<S.minPick)return 'Pickup '+km(o.pick)+' is closer than your minimum '+km(S.minPick);
+           if(o.pick>S.maxPick)return 'Pickup '+km(o.pick)+' is farther than your maximum '+km(S.maxPick);
+           var bad=[o.from,o.to].filter(function(a){return S.no.indexOf(a)>-1;})[0];
+           if(bad)return 'No-go area: '+bad;
+           if(S.go.length&&S.go.indexOf(o.from)<0&&S.go.indexOf(o.to)<0)return 'Outside your go-to areas';
+           return null;}
+          function rnd(a,b){return a+Math.random()*(b-a);}
+          function pick(a){return a[Math.floor(Math.random()*a.length)];}
+          function simulate(){
+           if(!S.on){last={hint:1};render();return;}
+           var f=pick(AREAS),t=pick(AREAS.filter(function(a){return a!==f;}));
+           var o={type:pick(['Mini','Prime','Auto','Bike']),fare:Math.round(rnd(40,700)/5)*5,pick:Math.round(rnd(0.3,6)*10)/10,from:f,to:t,t:Date.now()};
+           var why=decide(o);o.ok=!why;o.why=why||'Matched all your rules';o.ms=Math.round(rnd(22,80));
+           S.history.unshift(o);S.history=S.history.slice(0,100);last=o;save();render();}
+
+          function num(id){var v=$(id).value.trim().replace(',','.');return v===''||isNaN(v)?NaN:parseFloat(v);}
+          function band(id,a,b,max){if(isNaN(a)||isNaN(b)||b<a){$(id).style.width='0';return;}var l=Math.min(a/max,1)*100,w=Math.max(Math.min(b/max,1)*100-l,1.5);$(id).style.left=l+'%';$(id).style.width=w+'%';}
+          function bars(){band('b-fare',num('f-minFare'),num('f-maxFare'),3000);band('b-pick',num('f-minPick'),num('f-maxPick'),15);}
+          function fill(){['minFare','maxFare','minPick','maxPick'].forEach(function(k){$('f-'+k).value=S[k];});$('err').textContent='';bars();}
+          ['minFare','maxFare','minPick','maxPick'].forEach(function(k){$('f-'+k).oninput=bars;});
+          function saveRules(){
+           var a=num('f-minFare'),b=num('f-maxFare'),c=num('f-minPick'),d=num('f-maxPick'),e=$('err');
+           if([a,b,c,d].some(isNaN)||[a,b,c,d].some(function(x){return x<0;})){e.textContent='Fill all four boxes with numbers.';return;}
+           if(a>b){e.textContent='Minimum fare can’t be higher than maximum fare.';return;}
+           if(c>d){e.textContent='Minimum pickup can’t be higher than maximum pickup.';return;}
+           S.minFare=a;S.maxFare=b;S.minPick=c;S.maxPick=d;save();e.textContent='';render();toast('Rules saved');}
+
+          function addZone(){var i=$('zin'),v=i.value.trim();if(!v)return;if(S[zt].indexOf(v)<0)S[zt].push(v);i.value='';save();render();}
+          function rmZone(i){S[zt].splice(i,1);save();render();}
+          $('zin').onkeydown=function(e){if(e.key==='Enter')addZone();};
+          function clearHist(){if(!confirmClear){confirmClear=true;render();return;}S.history=[];last=null;confirmClear=false;try{if(window.Android)Android.clearHistory();}catch(e){}save();render();}
+          function setZ(v){zt=v;render();}
+          function setH(v){hf=v;confirmClear=false;render();}
+          function segs(id,items,cur,fn){$(id).innerHTML=items.map(function(x){return '<button class="'+(cur===x[0]?'sel':'')+'" onclick="'+fn+'(\''+x[0]+'\')">'+(x[2]?'<i style="background:'+x[2]+'"></i>':'')+x[1]+'</button>';}).join('');}
+          function route(o){return '<div class="rt"><i></i><div><b>'+esc(o.from)+'</b><small>Pickup · '+km(o.pick)+' away</small></div><i class="e"></i><div><b>'+esc(o.to)+'</b><small>Drop</small></div></div>';}
+          function stamp(o,long){return '<span class="stamp '+(o.ok?'ok':'no')+'">'+(o.ok?IC.ok:IC.no)+(o.ok?(long?'Accepted in '+o.ms+' ms':'Accepted'):'Skipped')+'</span>';}
+
+          function render(){
+           $('orb').classList.toggle('on',S.on);$('orb').setAttribute('aria-pressed',S.on);
+           $('live').classList.toggle('on',S.on);$('livet').textContent=S.on?'Online':'Offline';
+           $('olb').textContent=S.on?'Online':'Offline';
+           $('ols').textContent=S.on?'Accepting matching Ola rides':'Tap the bolt to go online';
+           var day=new Date().toDateString(),td=S.history.filter(function(h){return new Date(h.t).toDateString()===day;}),acc=td.filter(function(h){return h.ok;});
+           $('s-acc').textContent=acc.length;$('s-skip').textContent=td.length-acc.length;
+           $('s-earn').textContent=inr(acc.reduce(function(s,h){return s+h.fare;},0));
+           $('s-ms').textContent=acc.length?Math.round(acc.reduce(function(s,h){return s+h.ms;},0)/acc.length):'--';
+           var rr=[['₹','Fare',inr(S.minFare)+' to '+inr(S.maxFare)],['◎','Pickup',km(S.minPick)+' to '+km(S.maxPick)],[IC.pin,'Areas',(S.go.length?S.go.length+' go-to':'Any area')+' · '+S.no.length+' no-go']];
+           $('rules').innerHTML=rr.map(function(r){return '<div class="rr"><div class="ic dg" style="font-size:13px">'+r[0]+'</div><span>'+r[1]+'</span><b>'+r[2]+'</b></div>';}).join('');
+           var L=$('last');
+           if(!last)L.innerHTML='';
+           else if(last.hint)L.innerHTML='<div class="offer"><b>Switch ZapTap on first</b><div class="m">Tap the bolt, then test a sample ride.</div></div>';
+           else L.innerHTML='<div class="offer '+(last.ok?'ok':'no')+'"><div class="oh"><span class="fare dg">'+inr(last.fare)+'</span>'+stamp(last,1)+'</div><div class="m">Ola '+last.type+'</div>'+route(last)+'<div class="why">'+esc(last.why)+'</div></div>';
+           segs('zseg',[['go','Go-to ('+S.go.length+')','var(--ok)'],['no','No-go ('+S.no.length+')','var(--bad)']],zt,'setZ');
+           $('zdesc').textContent=zt==='go'?'Accept only rides that start or end here. Leave empty to accept any area.':'Skip every ride that starts or ends here.';
+           $('zchips').innerHTML=S[zt].length?S[zt].map(function(a,i){return '<button class="chip '+(zt==='go'?'go':'nogo')+'" onclick="rmZone('+i+')">'+IC.pin+esc(a)+' ✕</button>';}).join(''):'<span class="m" style="padding:6px">'+(zt==='go'?'Any area is allowed.':'No blocked areas.')+'</span>';
+           var A=S.history.filter(function(h){return h.ok;}),n=S.history.length,tot=A.reduce(function(s,h){return s+h.fare;},0);
+           $('hsum').innerHTML=n?'<div class="oh"><div><div class="m">Accepted fare</div><div class="fare dg">'+inr(tot)+'</div></div><div style="text-align:right"><div class="m">'+A.length+' of '+n+' rides</div><div class="m">accepted</div></div></div><div class="ratio"><i style="width:'+A.length/n*100+'%;background:var(--ok)"></i><i style="width:'+(n-A.length)/n*100+'%;background:var(--bad)"></i></div>':'<div class="m">Your accepted and skipped rides will be summarised here.</div>';
+           segs('hf',[['all','All'],['accepted','Accepted'],['skipped','Skipped']],hf,'setH');
+           var items=S.history.filter(function(h){return hf==='all'||(hf==='accepted')===h.ok;});
+           $('hlist').innerHTML=items.length?items.map(function(h){var t=new Date(h.t).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+            return '<div class="hist '+(h.ok?'ok':'no')+'"><div class="oh"><span class="fare dg">'+inr(h.fare)+'</span>'+stamp(h,0)+'</div><div class="m">Ola '+h.type+' · '+t+'</div>'+route(h)+'<div class="m">'+esc(h.why)+'</div></div>';}).join(''):'<div class="empty">No rides here yet.<br>Switch ZapTap on and test a ride.</div>';
+           $('clr').style.display=n?'flex':'none';
+           $('clr').textContent=confirmClear?'Tap again to clear all':'Clear history';}
+          var SVC=true,lastH='';
+          function sync(){if(!window.Android)return;try{var sv=Android.serviceOn(),h=Android.getHistory()||'[]';if(sv!==SVC||h!==lastH){SVC=sv;lastH=h;S.history=JSON.parse(h);render();}mon();}catch(e){}}
+          function mon(){var st=JSON.parse(Android.stats()),tip;
+           if(!st.svc)tip='Accessibility is OFF. Turn ZapTap on in Accessibility settings.';
+           else if(!st.events)tip='Nothing seen from Ola Driver yet. Open the Ola Driver app.';
+           else if(!st.buttons)tip='Seeing Ola screens but no Accept button. Open the ride list, then tap Copy last Ola screen text.';
+           else if(!st.cards)tip='Accept found but ride details could not be read. Tap Copy last Ola screen text and send it.';
+           else tip='Reading rides correctly.';
+           $('montxt').innerHTML='<b>'+tip+'</b><br>Ola events '+st.events+' · Accept seen '+st.buttons+' · Rides read '+st.cards+(st.ago>=0?' · last '+Math.round(st.ago/1000)+' s ago':'');}
+          var _r=render;render=function(){_r();$('svc').style.display=(window.Android&&!SVC)?'block':'none';};
+          if(window.Android){$('mon').style.display='block';$('tbtn').style.display='none';$('dbg').style.display='flex';$('note').textContent='Keep the Ola Driver app open. ZapTap taps Accept only on rides that match your rules.';setInterval(sync,2500);document.addEventListener('visibilitychange',sync);}
+          render();fill();sync();
+          </script>
+          </body>
+          </html>
+          ZAPEOF
+          mkdir -p "$(dirname "app/src/main/java/com/zaptap/ola/AutoAcceptService.kt")"
+          cat > app/src/main/java/com/zaptap/ola/AutoAcceptService.kt <<'ZAPEOF'
+          package com.zaptap.ola
+
+          import android.accessibilityservice.AccessibilityService
+          import android.accessibilityservice.GestureDescription
+          import android.content.Intent
+          import android.graphics.Path
+          import android.graphics.Rect
+          import android.view.accessibility.AccessibilityEvent
+          import android.view.accessibility.AccessibilityNodeInfo
+          import org.json.JSONObject
+
+          class AutoAcceptService : AccessibilityService() {
+              companion object {
+                  @Volatile var running = false
+                  const val OLA = "com.olacabs.oladriver"
+              }
+
+              // Ride card in Ola Driver (from screen recording):
+              //   "Mini • Cash"
+              //   "₹319 | ₹20/km"                 -> fare (first ₹ without /km)
+              //   "0.6 km · 3 min"                -> pickup distance (first distance)
+              //   "Gomti Nagar, Sembakkam"        -> pickup address
+              //   "16.1 km · 61 mins"             -> trip distance
+              //   "Shakthi Nagar, Porur"          -> drop address
+              //   [X] [Accept]
+              // The screen shows several cards at once, so every Accept button is handled with its own card.
+              private val fareRx = Regex("\u20B9\\s?([0-9][0-9,]*(?:\\.[0-9]+)?)(\\s?/\\s?km)?", RegexOption.IGNORE_CASE)
+              private val distRx = Regex("([0-9]+(?:\\.[0-9]+)?)\\s?(km|m)\\b", RegexOption.IGNORE_CASE)
+              private val minRx = Regex("\\bmins?\\b", RegexOption.IGNORE_CASE)
+
+              private val seen = HashMap<String, Long>()
+              private var lastDebugAt = 0L
+
+              override fun onServiceConnected() { running = true; Notifier.refresh(this) }
+              override fun onUnbind(intent: Intent?): Boolean { running = false; return super.onUnbind(intent) }
+              override fun onInterrupt() {}
+
+              override fun onAccessibilityEvent(e: AccessibilityEvent?) {
+                  val t0 = System.nanoTime()
+                  if (e?.packageName?.toString() != OLA) return
+                  Stats.events++
+                  Stats.lastEvent = System.currentTimeMillis()
+                  val rules = try { JSONObject(Store.rules(this)) } catch (x: Exception) { return }
+                  if (!rules.optBoolean("on", false)) return
+                  val root = olaRoot() ?: return
+
+                  val buttons = root.findAccessibilityNodeInfosByText("Accept").filter { n ->
+                      val s = (n.text?.toString() ?: n.contentDescription?.toString() ?: "").trim().lowercase()
+                      s.startsWith("accept") && s.length <= 24
+                  }
+                  if (buttons.isEmpty()) {
+                      val nw = System.currentTimeMillis()
+                      if (nw - lastDebugAt > 2000) {
+                          lastDebugAt = nw
+                          val all0 = ArrayList<String>()
+                          texts(root, all0, 0)
+                          Store.setScreen(this, "NO ACCEPT BUTTON. SCREEN TEXT:\n" + all0.joinToString(" | "))
+                      }
+                      return
+                  }
+                  Stats.buttons++
+
+                  val now = System.currentTimeMillis()
+                  seen.entries.removeIf { now - it.value > 120000 }
+                  val dbg = StringBuilder()
+                  var parsedAny = false
+
+                  for (btn in buttons) {
+                      val t = cardOf(btn) ?: continue
+                      val fare = fareOf(t)
+                      val pick = pickOf(t)
+                      if (fare == null || pick == null) continue
+                      parsedAny = true
+                      Stats.cards++
+
+                      val addr = t.filter { s ->
+                          s.length >= 4 && s.any { it.isLetter() } && !s.contains("\u20B9") &&
+                              !distRx.containsMatchIn(s) && !minRx.containsMatchIn(s) && !s.contains("\u2022") &&
+                              !s.contains("accept", true) && !s.contains("add-on", true) && !s.contains("rides", true)
+                      }.distinct()
+                      val from = addr.getOrNull(0) ?: "Pickup"
+                      val to = addr.getOrNull(1) ?: "Drop"
+                      val type = t.firstOrNull { it.contains("\u2022") && !it.any { ch -> ch.isDigit() } }
+                          ?.substringBefore("\u2022")?.trim()?.takeIf { it.isNotEmpty() } ?: "Ride"
+                      dbg.append("fare=$fare pick=$pick from=$from to=$to | ").append(t.joinToString(" | ")).append("\n")
+
+                      val key = "$fare|$pick|$from|$to"
+                      if (seen.containsKey(key)) continue
+
+                      val why = decide(rules, t.joinToString(" | ").lowercase(), fare, pick)
+                      var ms = 0L
+                      if (why == null) {
+                          tap(btn)
+                          ms = (System.nanoTime() - t0) / 1_000_000
+                          seen[key] = now - 117000   // allow a retry after 3 s if the ride is still on screen
+                      } else {
+                          seen[key] = now
+                      }
+                      val h = JSONObject()
+                      h.put("type", type)
+                      h.put("fare", fare)
+                      h.put("pick", pick)
+                      h.put("from", from)
+                      h.put("to", to)
+                      h.put("t", System.currentTimeMillis())
+                      h.put("ok", why == null)
+                      h.put("why", why ?: "Matched all your rules")
+                      h.put("ms", ms)
+                      Store.add(this, h)
+                      Notifier.show(this, "ZapTap \u2022 Online", "Last: \u20B9${fare.toInt()} " + (if (why == null) "accepted" else "skipped"))
+                      if (why == null) break
+                  }
+
+                  if (dbg.isNotEmpty()) {
+                      Store.setScreen(this, "PARSED CARDS:\n$dbg")
+                  } else if (!parsedAny && now - lastDebugAt > 2000) {
+                      lastDebugAt = now
+                      val all = ArrayList<String>()
+                      texts(root, all, 0)
+                      Store.setScreen(this, "COULD NOT PARSE. SCREEN TEXT:\n" + all.joinToString(" | "))
+                  }
+              }
+
+              // Ola may show offers in an overlay window, so look through every window for Ola's.
+              private fun olaRoot(): AccessibilityNodeInfo? {
+                  val a = rootInActiveWindow
+                  if (a != null && a.packageName?.toString() == OLA) return a
+                  try {
+                      for (w in windows) {
+                          val r = w.root ?: continue
+                          if (r.packageName?.toString() == OLA) return r
+                      }
+                  } catch (x: Exception) {
+                  }
+                  return null
+              }
+
+              private fun decide(r: JSONObject, low: String, fare: Double, pick: Double): String? {
+                  val minF = r.optDouble("minFare", 0.0)
+                  val maxF = r.optDouble("maxFare", 100000.0)
+                  val minP = r.optDouble("minPick", 0.0)
+                  val maxP = r.optDouble("maxPick", 1000.0)
+                  if (fare < minF) return "Fare \u20B9${fare.toInt()} is below your minimum \u20B9${minF.toInt()}"
+                  if (fare > maxF) return "Fare \u20B9${fare.toInt()} is above your maximum \u20B9${maxF.toInt()}"
+                  if (pick < minP) return "Pickup $pick km is closer than your minimum $minP km"
+                  if (pick > maxP) return "Pickup $pick km is farther than your maximum $maxP km"
+                  names(r, "no").firstOrNull { low.contains(it.lowercase()) }?.let { return "No-go area: $it" }
+                  val go = names(r, "go")
+                  if (go.isNotEmpty() && go.none { low.contains(it.lowercase()) }) return "Outside your go-to areas"
+                  return null
+              }
+
+              private fun names(r: JSONObject, k: String): List<String> {
+                  val a = r.optJSONArray(k) ?: return emptyList()
+                  val l = ArrayList<String>()
+                  for (i in 0 until a.length()) l.add(a.optString(i))
+                  return l.filter { it.isNotBlank() }
+              }
+
+              // Smallest ancestor of the Accept button that holds a fare and a distance = this ride's card.
+              private fun cardOf(btn: AccessibilityNodeInfo): List<String>? {
+                  var c: AccessibilityNodeInfo? = btn
+                  var i = 0
+                  while (c != null && i < 8) {
+                      val t = ArrayList<String>()
+                      texts(c, t, 0)
+                      if (fareOf(t) != null && t.any { distRx.containsMatchIn(it) }) return t
+                      c = c.parent
+                      i++
+                  }
+                  return null
+              }
+
+              private fun fareOf(t: List<String>): Double? {
+                  for (s in t) {
+                      if (s.contains("add-on", true)) continue
+                      for (m in fareRx.findAll(s)) {
+                          if (m.groupValues[2].isEmpty()) return m.groupValues[1].replace(",", "").toDoubleOrNull()
+                      }
+                  }
+                  return null
+              }
+
+              private fun pickOf(t: List<String>): Double? {
+                  for (s in t) {
+                      val m = distRx.find(s) ?: continue
+                      val v = m.groupValues[1].toDoubleOrNull() ?: continue
+                      return if (m.groupValues[2].equals("m", true)) v / 1000.0 else v
+                  }
+                  return null
+              }
+
+              private fun texts(n: AccessibilityNodeInfo?, out: MutableList<String>, d: Int) {
+                  if (n == null || d > 30) return
+                  val t = n.text?.toString()?.trim()
+                  if (!t.isNullOrEmpty()) out.add(t)
+                  val c = n.contentDescription?.toString()?.trim()
+                  if (!c.isNullOrEmpty() && c != t) out.add(c)
+                  for (i in 0 until n.childCount) texts(n.getChild(i), out, d + 1)
+              }
+
+              private fun tap(n: AccessibilityNodeInfo) {
+                  var c: AccessibilityNodeInfo? = n
+                  var i = 0
+                  while (c != null && i < 5) {
+                      if (c.isClickable && c.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return
+                      c = c.parent
+                      i++
+                  }
+                  val r = Rect()
+                  n.getBoundsInScreen(r)
+                  val p = Path()
+                  p.moveTo(r.exactCenterX(), r.exactCenterY())
+                  val g = GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(p, 0, 50)).build()
+                  dispatchGesture(g, null, null)
+              }
+          }
+          ZAPEOF
+          mkdir -p "$(dirname "app/src/main/java/com/zaptap/ola/MainActivity.kt")"
+          cat > app/src/main/java/com/zaptap/ola/MainActivity.kt <<'ZAPEOF'
+          package com.zaptap.ola
+
+          import android.app.Activity
+          import android.content.ClipData
+          import android.content.ClipboardManager
+          import android.content.Context
+          import android.content.Intent
+          import android.graphics.Color
+          import android.os.Bundle
+          import android.provider.Settings
+          import android.webkit.JavascriptInterface
+          import android.webkit.WebView
+          import android.webkit.WebViewClient
+
+          class MainActivity : Activity() {
+              private lateinit var web: WebView
+
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+                  if (android.os.Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
+                  Notifier.refresh(applicationContext)
+                  val bg = Color.parseColor("#080C1A")
+                  window.statusBarColor = bg
+                  window.navigationBarColor = bg
+                  web = WebView(this)
+                  web.setBackgroundColor(bg)
+                  web.settings.javaScriptEnabled = true
+                  web.settings.domStorageEnabled = true
+                  web.addJavascriptInterface(Bridge(applicationContext), "Android")
+                  web.webViewClient = WebViewClient()
+                  web.loadUrl("file:///android_asset/index.html")
+                  setContentView(web)
+              }
+
+              @Deprecated("Deprecated in Java")
+              override fun onBackPressed() { moveTaskToBack(true) }
+          }
+
+          class Bridge(private val ctx: Context) {
+              @JavascriptInterface fun saveRules(json: String) { Store.setRules(ctx, json); Notifier.refresh(ctx) }
+              @JavascriptInterface fun stats(): String {
+                  val o = org.json.JSONObject()
+                  o.put("svc", AutoAcceptService.running)
+                  o.put("events", Stats.events)
+                  o.put("buttons", Stats.buttons)
+                  o.put("cards", Stats.cards)
+                  o.put("ago", if (Stats.lastEvent == 0L) -1L else System.currentTimeMillis() - Stats.lastEvent)
+                  return o.toString()
+              }
+              @JavascriptInterface fun loadRules(): String = Store.rules(ctx)
+              @JavascriptInterface fun getHistory(): String = Store.history(ctx).toString()
+              @JavascriptInterface fun clearHistory() { Store.clear(ctx) }
+              @JavascriptInterface fun serviceOn(): Boolean = AutoAcceptService.running
+              @JavascriptInterface fun openAccessibility() {
+                  ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+              }
+              @JavascriptInterface fun copyScreen() {
+                  val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                  cm.setPrimaryClip(ClipData.newPlainText("zaptap", Store.screen(ctx)))
+              }
+          }
+          ZAPEOF
+          mkdir -p "$(dirname "app/src/main/java/com/zaptap/ola/Notifier.kt")"
+          cat > app/src/main/java/com/zaptap/ola/Notifier.kt <<'ZAPEOF'
+          package com.zaptap.ola
+
+          import android.app.Notification
+          import android.app.NotificationChannel
+          import android.app.NotificationManager
+          import android.app.PendingIntent
+          import android.content.Context
+          import android.content.Intent
+          import org.json.JSONObject
+
+          object Notifier {
+              private const val CH = "zaptap_status"
+
+              fun show(c: Context, title: String, text: String) {
+                  try {
+                      val nm = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                      nm.createNotificationChannel(NotificationChannel(CH, "ZapTap status", NotificationManager.IMPORTANCE_LOW))
+                      val pi = PendingIntent.getActivity(
+                          c, 0, Intent(c, MainActivity::class.java),
+                          PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+                      )
+                      val n = Notification.Builder(c, CH)
+                          .setSmallIcon(R.drawable.ic_stat)
+                          .setContentTitle(title)
+                          .setContentText(text)
+                          .setOngoing(true)
+                          .setOnlyAlertOnce(true)
+                          .setContentIntent(pi)
+                          .build()
+                      nm.notify(1, n)
+                  } catch (e: Exception) {
+                  }
+              }
+
+              fun refresh(c: Context) {
+                  val on = try { JSONObject(Store.rules(c)).optBoolean("on", false) } catch (e: Exception) { false }
+                  if (!AutoAcceptService.running) show(c, "ZapTap \u2022 Accessibility is OFF", "Tap to open ZapTap and turn it on")
+                  else if (on) show(c, "ZapTap \u2022 Online", "Watching Ola Driver for matching rides")
+                  else show(c, "ZapTap \u2022 Paused", "Open ZapTap and tap the bolt to go online")
+              }
+          }
+          ZAPEOF
+          mkdir -p "$(dirname "app/src/main/java/com/zaptap/ola/Store.kt")"
+          cat > app/src/main/java/com/zaptap/ola/Store.kt <<'ZAPEOF'
+          package com.zaptap.ola
+
+          import android.content.Context
+          import org.json.JSONArray
+          import org.json.JSONObject
+
+          object Store {
+              private fun sp(c: Context) = c.getSharedPreferences("zaptap", Context.MODE_PRIVATE)
+
+              fun rules(c: Context): String = sp(c).getString("rules", "") ?: ""
+              fun setRules(c: Context, json: String) { sp(c).edit().putString("rules", json).apply() }
+
+              fun screen(c: Context): String = sp(c).getString("screen", "") ?: ""
+              fun setScreen(c: Context, s: String) { sp(c).edit().putString("screen", s).apply() }
+
+              fun history(c: Context): JSONArray =
+                  try { JSONArray(sp(c).getString("history", "[]")) } catch (e: Exception) { JSONArray() }
+
+              @Synchronized
+              fun add(c: Context, o: JSONObject) {
+                  val old = history(c)
+                  val n = JSONArray()
+                  n.put(o)
+                  for (i in 0 until minOf(old.length(), 99)) n.put(old.get(i))
+                  sp(c).edit().putString("history", n.toString()).apply()
+              }
+
+              @Synchronized
+              fun clear(c: Context) { sp(c).edit().putString("history", "[]").apply() }
+          }
+
+          object Stats {
+              @Volatile var events = 0
+              @Volatile var buttons = 0
+              @Volatile var cards = 0
+              @Volatile var lastEvent = 0L
+          }
+          ZAPEOF
+          mkdir -p "$(dirname "app/src/main/res/drawable/ic_fg.xml")"
+          cat > app/src/main/res/drawable/ic_fg.xml <<'ZAPEOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp" android:height="108dp"
+              android:viewportWidth="24" android:viewportHeight="24">
+              <group android:scaleX="0.55" android:scaleY="0.55" android:pivotX="12" android:pivotY="12">
+                  <path android:fillColor="#FFB020" android:pathData="M13.5,2 L5,13.5 L11,13.5 L9.5,22 L19,9.5 L12.8,9.5 Z" />
+              </group>
+          </vector>
+          ZAPEOF
+          mkdir -p "$(dirname "app/src/main/res/drawable/ic_stat.xml")"
+          cat > app/src/main/res/drawable/ic_stat.xml <<'ZAPEOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="24dp" android:height="24dp"
+              android:viewportWidth="24" android:viewportHeight="24">
+              <path android:fillColor="#FFFFFFFF" android:pathData="M13.5,2 L5,13.5 L11,13.5 L9.5,22 L19,9.5 L12.8,9.5 Z" />
+          </vector>
+          ZAPEOF
+          mkdir -p "$(dirname "app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml")"
+          cat > app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml <<'ZAPEOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@color/ic_bg" />
+              <foreground android:drawable="@drawable/ic_fg" />
+          </adaptive-icon>
+          ZAPEOF
+          mkdir -p "$(dirname "app/src/main/res/values/colors.xml")"
+          cat > app/src/main/res/values/colors.xml <<'ZAPEOF'
+          <resources>
+              <color name="ic_bg">#0B1020</color>
+          </resources>
+          ZAPEOF
+          mkdir -p "$(dirname "app/src/main/res/values/strings.xml")"
+          cat > app/src/main/res/values/strings.xml <<'ZAPEOF'
+          <resources>
+              <string name="svc_desc">ZapTap taps Accept in the Ola Driver app for rides that match your rules. It only reads the Ola Driver screen.</string>
+          </resources>
+          ZAPEOF
+          mkdir -p "$(dirname "app/src/main/res/xml/accessibility_config.xml")"
+          cat > app/src/main/res/xml/accessibility_config.xml <<'ZAPEOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+              android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged"
+              android:accessibilityFeedbackType="feedbackGeneric"
+              android:accessibilityFlags="flagReportViewIds|flagIncludeNotImportantViews|flagRetrieveInteractiveWindows"
+              android:canRetrieveWindowContent="true"
+              android:canPerformGestures="true"
+              android:notificationTimeout="0"
+              android:packageNames="com.olacabs.oladriver"
+              android:description="@string/svc_desc" />
+          ZAPEOF
+          mkdir -p "$(dirname "build.gradle.kts")"
+          cat > build.gradle.kts <<'ZAPEOF'
+          plugins {
+              id("com.android.application") version "8.5.2" apply false
+              id("org.jetbrains.kotlin.android") version "1.9.24" apply false
+          }
+          ZAPEOF
+          mkdir -p "$(dirname "gradle.properties")"
+          cat > gradle.properties <<'ZAPEOF'
+          org.gradle.jvmargs=-Xmx2g
+          android.useAndroidX=false
+          ZAPEOF
+          mkdir -p "$(dirname "settings.gradle.kts")"
+          cat > settings.gradle.kts <<'ZAPEOF'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          rootProject.name = "ZapTap"
+          include(":app")
+          ZAPEOF
+      - name: Build
+        run: gradle assembleDebug --no-daemon --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ZapTap-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
